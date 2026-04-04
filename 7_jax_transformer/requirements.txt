@@ -1,0 +1,6 @@
+jax
+jaxlib
+flax
+orbax-checkpoint<=0.6.0
+optax
+numpy
