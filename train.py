@@ -73,12 +73,20 @@ def generate(model, params, prompt_ids, max_new_tokens, max_seq_len, rng):
     for _ in range(max_new_tokens):
         # Crop context to max_seq_len
         context = current_ids[:, -max_seq_len:]
+        seq_len = context.shape[1]
         
+        # Pad context to max_seq_len to avoid recompilation
+        pad_len = max_seq_len - seq_len
+        if pad_len > 0:
+            padded_context = jnp.pad(context, ((0, 0), (0, pad_len)), constant_values=0)
+        else:
+            padded_context = context
+
         # Forward pass
-        logits = forward_step(params, context)
+        logits = forward_step(params, padded_context)
         
-        # Get logits for the last token
-        next_token_logits = logits[:, -1, :]
+        # Get logits for the last valid token
+        next_token_logits = logits[:, seq_len - 1, :]
         
         # Simple greedy decoding (argmax)
         next_token = jnp.argmax(next_token_logits, axis=-1, keepdims=True)
@@ -89,8 +97,11 @@ def generate(model, params, prompt_ids, max_new_tokens, max_seq_len, rng):
     return current_ids
 
 def main():
+    # Tokenizer for decoding later
+    tokenizer = CharTokenizer()
+
     # Hyperparameters
-    vocab_size = 65
+    vocab_size = tokenizer.vocab_size
     max_seq_len = 32
     embed_dim = 64
     num_heads = 4
@@ -128,9 +139,6 @@ def main():
     print("Generating dataset...")
     # Get somewhat predictable dummy data
     batches = get_dummy_data(vocab_size, max_seq_len, batch_size, num_batches=200)
-    
-    # Tokenizer for decoding later
-    tokenizer = CharTokenizer()
     
     print("Starting training...")
     for epoch in range(epochs):
